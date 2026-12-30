@@ -93,16 +93,23 @@ object SettingsPage {
                         formBlockStyle,
                         marginTop.px := 16,
                         marginBottom.px := 16,
-                        Label("Gemini API key", _.forId := "gemini-key-input", _.showColon := true),
+                        Label(
+                            "OpenRouter API key",
+                            _.forId := "openrouter-key-input",
+                            _.showColon := true
+                        ),
                         Input(
-                            _.id := "gemini-key-input",
+                            _.id := "openrouter-key-input",
                             _.tpe := InputType.Password,
-                            _.placeholder := "AIza...",
-                            _.value <-- settingsSignal.map(_.flatMap(_.geminiApiKey).getOrElse("")),
+                            _.placeholder := "sk-or-v1-...",
+                            _.value <-- settingsSignal
+                                .map(_.flatMap(_.openRouterApiKey).getOrElse("")),
                             _.events.onInput.mapToValue --> settingsVar
                                 .updater[String]((a, v) =>
                                     a.map(s =>
-                                        s.copy(geminiApiKey = if v.isEmpty then None else Some(v))
+                                        s.copy(openRouterApiKey =
+                                            if v.isEmpty then None else Some(v)
+                                        )
                                     )
                                 )
                         )
@@ -116,7 +123,7 @@ object SettingsPage {
                             _.id := "filter-news-cb",
                             _.checked <-- settingsSignal.map(_.exists(_.filterNews)),
                             _.disabled <-- settingsSignal
-                                .map(_.flatMap(_.geminiApiKey).forall(_.isEmpty)),
+                                .map(_.flatMap(_.openRouterApiKey).forall(_.isEmpty)),
                             _.events.onChange.mapToChecked --> settingsVar
                                 .updater[Boolean]((a, b) => a.map(x => x.copy(filterNews = b)))
                         )

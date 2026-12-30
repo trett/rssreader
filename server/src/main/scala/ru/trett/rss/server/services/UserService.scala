@@ -30,7 +30,7 @@ class UserService(userRepository: UserRepository)(using loggerFactory: LoggerFac
                         user.settings.hideRead,
                         user.settings.bannedCategories,
                         user.settings.keywordRules,
-                        user.settings.geminiApiKey,
+                        user.settings.openRouterApiKey,
                         user.settings.filterNews,
                         user.settings.mcpClientId,
                         user.settings.mcpClientSecret
