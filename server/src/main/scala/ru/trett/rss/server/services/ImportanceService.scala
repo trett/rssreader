@@ -8,8 +8,8 @@ import org.http4s.MediaType
 import org.http4s.circe.CirceEntityDecoder.*
 import org.http4s.circe.CirceEntityEncoder.*
 import org.http4s.client.Client
-import org.http4s.headers.`Content-Type`
-import org.http4s.{Method, Request, Uri}
+import org.http4s.headers.{Authorization, `Content-Type`}
+import org.http4s.{AuthScheme, Credentials, Method, Request, Uri}
 import org.typelevel.log4cats.LoggerFactory
 import retry.*
 import retry.RetryPolicies.*
@@ -17,21 +17,21 @@ import ru.trett.rss.server.models.{Feed, User}
 
 import scala.concurrent.duration.*
 
-private case class GeminiPart(text: String)
-private case class GeminiContent(parts: List[GeminiPart])
-private case class GeminiRequest(contents: List[GeminiContent])
-private case class GeminiResponsePart(text: String)
-private case class GeminiResponseContent(parts: List[GeminiResponsePart])
-private case class GeminiCandidate(content: GeminiResponseContent)
-private case class GeminiResponse(candidates: List[GeminiCandidate])
+private case class OpenRouterMessage(role: String, content: String)
+private case class OpenRouterRequest(model: String, messages: List[OpenRouterMessage])
+private case class OpenRouterResponseMessage(content: Option[String])
+private case class OpenRouterChoice(message: OpenRouterResponseMessage)
+private case class OpenRouterResponse(choices: List[OpenRouterChoice])
 
-private given Encoder[GeminiPart] = deriveEncoder
-private given Encoder[GeminiContent] = deriveEncoder
-private given Encoder[GeminiRequest] = deriveEncoder
-private given Decoder[GeminiResponsePart] = deriveDecoder
-private given Decoder[GeminiResponseContent] = deriveDecoder
-private given Decoder[GeminiCandidate] = deriveDecoder
-private given Decoder[GeminiResponse] = deriveDecoder
+private given Encoder[OpenRouterMessage] = deriveEncoder
+private given Encoder[OpenRouterRequest] = deriveEncoder
+private given Decoder[OpenRouterResponseMessage] = deriveDecoder
+private given Decoder[OpenRouterChoice] = deriveDecoder
+private given Decoder[OpenRouterResponse] = deriveDecoder
+
+object ImportanceService:
+    val OpenRouterEndpoint: String = "https://openrouter.ai/api/v1/chat/completions"
+    val Model: String = "google/gemini-3.5-flash-lite"
 
 class ImportanceService(client: Client[IO])(using loggerFactory: LoggerFactory[IO]):
 
@@ -49,7 +49,7 @@ class ImportanceService(client: Client[IO])(using loggerFactory: LoggerFactory[I
                     matchesKeywordRule(user.settings.keywordRules, f)
             )
             val decidedFeeds = preDecided.map(_.copy(important = true))
-            user.settings.geminiApiKey.filter(_.nonEmpty) match
+            user.settings.openRouterApiKey.filter(_.nonEmpty) match
                 case None =>
                     // No AI key: keyword/highlighted pre-decisions only; rest unchanged
                     logger.info(
@@ -61,7 +61,7 @@ class ImportanceService(client: Client[IO])(using loggerFactory: LoggerFactory[I
                 case Some(apiKey) =>
                     val bannedCategories = user.settings.bannedCategories
                     logger.info(
-                        s"[Importance] ${feeds.size} feeds for ${user.email}: ${preDecided.size} pre-decided, ${needsAI.size} → Gemini"
+                        s"[Importance] ${feeds.size} feeds for ${user.email}: ${preDecided.size} pre-decided, ${needsAI.size} → OpenRouter"
                     ) *> {
                         val aiIO = needsAI
                             .groupBy(_.channelId)
@@ -95,21 +95,21 @@ class ImportanceService(client: Client[IO])(using loggerFactory: LoggerFactory[I
         else
             val prompt = buildBatchPrompt(batch, bannedCategories)
             logger.info(
-                s"[Importance] Sending batch of ${batch.size} items to Gemini (channelId=${batch.head.channelId})"
+                s"[Importance] Sending batch of ${batch.size} items to OpenRouter (channelId=${batch.head.channelId})"
             ) *>
-                retryingOnErrors(callGeminiBatch(prompt, batch, apiKey, bannedCategories))(
+                retryingOnErrors(callOpenRouterBatch(prompt, batch, apiKey, bannedCategories))(
                     policy = retryPolicy,
                     errorHandler = ResultHandler.retryOnSomeErrors[IO, List[Feed]](
                         isWorthRetrying = isRetryable,
                         log = (e: Throwable, details: RetryDetails) =>
                             logger.warn(
-                                s"[Importance] Gemini batch call failed ($details): ${e.getMessage}"
+                                s"[Importance] OpenRouter batch call failed ($details): ${e.getMessage}"
                             )
                     )
                 )
                     .handleErrorWith { e =>
                         logger.warn(
-                            s"[Importance] Gemini batch permanently failed — defaulting to not-important: ${e.getMessage}"
+                            s"[Importance] OpenRouter batch permanently failed — defaulting to not-important: ${e.getMessage}"
                         ) *> IO.pure(batch.map(_.copy(important = false, isRead = true)))
                     }
 
@@ -143,35 +143,36 @@ class ImportanceService(client: Client[IO])(using loggerFactory: LoggerFactory[I
         bannedCategories.nonEmpty &&
             feed.categories.exists(c => bannedCategories.exists(_.equalsIgnoreCase(c)))
 
-    private def callGeminiBatch(
+    private def callOpenRouterBatch(
         prompt: String,
         batch: List[Feed],
         apiKey: String,
         bannedCategories: List[String]
     ): IO[List[Feed]] =
         for
-            _ <- logger.info("[Importance] Calling Gemini API")
-            uri <- IO.fromEither(
-                Uri.fromString(
-                    s"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent?key=$apiKey"
-                )
+            _ <- logger.info("[Importance] Calling OpenRouter API")
+            uri <- IO.fromEither(Uri.fromString(ImportanceService.OpenRouterEndpoint))
+            requestBody = OpenRouterRequest(
+                model = ImportanceService.Model,
+                messages = List(OpenRouterMessage(role = "user", content = prompt))
             )
-            requestBody = GeminiRequest(List(GeminiContent(List(GeminiPart(prompt)))))
             request = Request[IO](Method.POST, uri)
                 .withEntity(requestBody)
-                .withHeaders(`Content-Type`(MediaType.application.json))
-            response <- client.expect[GeminiResponse](request)
-            rawText = response.candidates
-                .flatMap(_.content.parts)
-                .headOption
-                .map(_.text.trim)
+                .withHeaders(
+                    Authorization(Credentials.Token(AuthScheme.Bearer, apiKey)),
+                    `Content-Type`(MediaType.application.json)
+                )
+            response <- client.expect[OpenRouterResponse](request)
+            rawText = response.choices.headOption
+                .flatMap(_.message.content)
+                .map(_.trim)
                 .getOrElse("")
             answers = rawText.linesIterator.map(_.trim.toLowerCase).filter(_.nonEmpty).toList
             result <-
                 if answers.size != batch.size then
                     logger
                         .warn(
-                            s"[Importance] Gemini returned ${answers.size} answers for ${batch.size} items — defaulting all to not-important"
+                            s"[Importance] OpenRouter returned ${answers.size} answers for ${batch.size} items — defaulting all to not-important"
                         )
                         .as(batch.map(_.copy(important = false, isRead = true)))
                 else
@@ -184,5 +185,5 @@ class ImportanceService(client: Client[IO])(using loggerFactory: LoggerFactory[I
 
     private def isRetryable(e: Throwable): Boolean =
         Option(e.getMessage).exists(msg =>
-            msg.contains("429") || msg.contains("500") || msg.contains("503")
+            msg.contains("429") || msg.contains("500") || msg.contains("502") || msg.contains("503")
         )

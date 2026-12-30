@@ -59,7 +59,7 @@ object UserController {
                             hideRead = settings.hideRead,
                             bannedCategories = settings.bannedCategories,
                             keywordRules = settings.keywordRules,
-                            geminiApiKey = settings.geminiApiKey,
+                            openRouterApiKey = settings.openRouterApiKey,
                             filterNews = settings.filterNews
                         )
                     )

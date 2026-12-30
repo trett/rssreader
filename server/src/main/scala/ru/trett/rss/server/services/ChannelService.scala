@@ -47,7 +47,7 @@ class ChannelService(
                 channels.map(_._1.id),
                 user.id
             )
-            // Step 1: fetch RSS and insert all feeds immediately so Gemini can't break the cycle
+            // Step 1: fetch RSS and insert all feeds immediately so OpenRouter can't break the cycle
             channelResults <- channels.parTraverse { (channel, _) =>
                 for {
                     _ <- logger.info(s"Updating channel: ${channel.title}")

@@ -17,7 +17,7 @@ object User:
             hideRead <- c.getOrElse[Boolean]("hideRead")(false)
             bannedCategories <- c.getOrElse[List[String]]("bannedCategories")(List.empty)
             keywordRules <- c.getOrElse[List[String]]("keywordRules")(List.empty)
-            geminiApiKey <- c.getOrElse[Option[String]]("geminiApiKey")(None)
+            openRouterApiKey <- c.getOrElse[Option[String]]("openRouterApiKey")(None)
             filterNews <- c.getOrElse[Boolean]("filterNews")(false)
             mcpClientId <- c.getOrElse[Option[String]]("mcpClientId")(None)
             mcpClientSecret <- c.getOrElse[Option[String]]("mcpClientSecret")(None)
@@ -25,7 +25,7 @@ object User:
             hideRead,
             bannedCategories,
             keywordRules,
-            geminiApiKey,
+            openRouterApiKey,
             filterNews,
             mcpClientId,
             mcpClientSecret
@@ -36,12 +36,12 @@ object User:
         hideRead: Boolean = false,
         bannedCategories: List[String] = List.empty,
         keywordRules: List[String] = List.empty,
-        geminiApiKey: Option[String] = None,
+        openRouterApiKey: Option[String] = None,
         filterNews: Boolean = false,
         mcpClientId: Option[String] = None,
         mcpClientSecret: Option[String] = None
     ):
         override def toString: String =
-            s"Settings(hideRead=$hideRead, bannedCategories=$bannedCategories, keywordRules=$keywordRules, geminiApiKey=${geminiApiKey
+            s"Settings(hideRead=$hideRead, bannedCategories=$bannedCategories, keywordRules=$keywordRules, openRouterApiKey=${openRouterApiKey
                     .map(_ => "<redacted>")}, filterNews=$filterNews, mcpClientId=$mcpClientId, mcpClientSecret=${mcpClientSecret
                     .map(_ => "<redacted>")})"

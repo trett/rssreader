@@ -709,10 +709,6 @@
   "fields":[{"name":"given_FeedParserRegistry_IO$lzy1"}]
 },
 {
-  "name":"ru.trett.rss.server.services.SummarizeService",
-  "fields":[{"name":"given_Decoder_GeminiResponse$lzy1"}]
-},
-{
   "name":"scodec.bits.ByteVector",
   "fields":[{"name":"hashCode$lzy1"}]
 },
