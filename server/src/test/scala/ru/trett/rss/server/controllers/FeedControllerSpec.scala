@@ -33,6 +33,18 @@ class FeedControllerSpec extends AnyFunSuite with Matchers with MockFactory {
 
             override def markAsRead(links: List[String], user: User): IO[Int] =
                 IO.pure(links.size)
+
+            override def markAllAsRead(
+                user: User,
+                importantOnly: Boolean,
+                channelId: Option[Long]
+            ): IO[Int] =
+                (importantOnly, channelId) match
+                    case (false, None)    => IO.pure(42)
+                    case (true, None)     => IO.pure(7)
+                    case (false, Some(1)) => IO.pure(10)
+                    case (true, Some(1))  => IO.pure(3)
+                    case _                => IO.pure(0)
         }
 
     private val user = User("1", "Test User", "test@example.com", User.Settings())
@@ -83,5 +95,45 @@ class FeedControllerSpec extends AnyFunSuite with Matchers with MockFactory {
 
         response.status.shouldBe(Status.Ok)
         response.as[String].unsafeRunSync() should include("2")
+    }
+
+    test("POST /api/feeds/read/all should mark all unread feeds as read") {
+        val request =
+            AuthedRequest(user, Request[IO](Method.POST, uri"/api/feeds/read/all"))
+        val response = authedRoutes.run(request).value.unsafeRunSync().get
+
+        response.status.shouldBe(Status.Ok)
+        response.as[String].unsafeRunSync() should include("42")
+    }
+
+    test(
+        "POST /api/feeds/read/all with filter=important should mark only important feeds as read"
+    ) {
+        val request =
+            AuthedRequest(user, Request[IO](Method.POST, uri"/api/feeds/read/all?filter=important"))
+        val response = authedRoutes.run(request).value.unsafeRunSync().get
+
+        response.status.shouldBe(Status.Ok)
+        response.as[String].unsafeRunSync() should include("7")
+    }
+
+    test("POST /api/feeds/read/all with channel should mark only that channel's feeds as read") {
+        val request =
+            AuthedRequest(user, Request[IO](Method.POST, uri"/api/feeds/read/all?channel=1"))
+        val response = authedRoutes.run(request).value.unsafeRunSync().get
+
+        response.status.shouldBe(Status.Ok)
+        response.as[String].unsafeRunSync() should include("10")
+    }
+
+    test("POST /api/feeds/read/all with filter=important and channel should pass both filters") {
+        val request = AuthedRequest(
+            user,
+            Request[IO](Method.POST, uri"/api/feeds/read/all?filter=important&channel=1")
+        )
+        val response = authedRoutes.run(request).value.unsafeRunSync().get
+
+        response.status.shouldBe(Status.Ok)
+        response.as[String].unsafeRunSync() should include("3")
     }
 }

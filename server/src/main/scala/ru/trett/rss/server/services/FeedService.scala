@@ -12,6 +12,13 @@ class FeedService(feedRepository: FeedRepository):
     def markAsRead(links: List[String], user: User): IO[Int] =
         feedRepository.markFeedAsRead(links, user)
 
+    def markAllAsRead(
+        user: User,
+        importantOnly: Boolean = false,
+        channelId: Option[Long] = None
+    ): IO[Int] =
+        feedRepository.markAllAsRead(user, importantOnly, channelId)
+
     def getUnreadCount(channelId: Long, user: User, importantOnly: Boolean = false): IO[Int] =
         feedRepository.getUnreadCount(channelId, user, importantOnly)
 

@@ -10,11 +10,14 @@ import be.doeraene.webcomponents.ui5.configkeys.ButtonDesign
 import be.doeraene.webcomponents.ui5.configkeys.IconName
 import be.doeraene.webcomponents.ui5.configkeys.ListSeparator
 import be.doeraene.webcomponents.ui5.configkeys.PopoverPlacementType
-import client.NetworkUtils.{responseDecoder}
+import client.NetworkUtils.{handleError, responseDecoder}
+import client.NotifyComponent.infoMessage
 import com.raquo.airstream.eventbus.EventBus
 import com.raquo.laminar.api.L.*
 import com.raquo.laminar.api.features.unitArrows
 import org.scalajs.dom.HTMLElement
+
+import scala.util.{Failure, Success, Try}
 
 object NavBar {
 
@@ -72,6 +75,25 @@ object NavBar {
                         }
                     ),
                     _.item(
+                        _.icon := IconName.complete,
+                        "Mark all as read",
+                        onClick
+                            .mapTo(())
+                            .flatMap(_ => markAllAsReadRequest()) --> {
+                            case Success(_) =>
+                                popoverBus.emit(None)
+                                if settingsSignal.now().exists(_.hideRead) then
+                                    feedVar.set(Nil)
+                                    hasMoreVar.set(false)
+                                    Home.refreshFeedsBus.emit(1)
+                                else feedVar.update(_.map(_.copy(isRead = true)))
+                                infoMessage("All feeds marked as read")
+                            case Failure(err) =>
+                                popoverBus.emit(None)
+                                handleError(err)
+                        }
+                    ),
+                    _.item(
                         _.icon := IconName.log,
                         "Sign out",
                         onClick.flatMap(_ => NetworkUtils.logout()) --> { _ =>
@@ -89,4 +111,19 @@ object NavBar {
             .withDecoder(responseDecoder[Unit])
             .post("/api/channels/refresh")
             .mapTo(())
+
+    private def markAllAsReadRequest(): EventStream[Try[Option[String]]] =
+        val importantOnly =
+            feedFilterSignal.now() == FeedFilter.Important ||
+                settingsSignal.now().exists(_.filterNews)
+        val params = List(
+            Option.when(importantOnly)("filter=important"),
+            feedFilterSignal.now() match
+                case FeedFilter.Channel(id, _) => Some(s"channel=$id")
+                case _                         => None
+        ).flatten
+        val query = if params.nonEmpty then params.mkString("?", "&", "") else ""
+        FetchStream
+            .withDecoder(responseDecoder[String])
+            .post(s"/api/feeds/read/all$query")
 }
