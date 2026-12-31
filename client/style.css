@@ -212,13 +212,49 @@ body {
     line-height: 1.35;
 }
 
+.feed-mark-read-btn {
+    background: transparent;
+    border: none;
+    padding: 4px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.feed-mark-read-btn:not(.is-read):hover {
+    background-color: rgba(15, 23, 42, 0.08);
+}
+
+.feed-mark-read-btn.is-read {
+    cursor: default;
+}
+
+.feed-mark-read-icon {
+    width: 1.5rem;
+    height: 1.5rem;
+    color: var(--sapTile_IconColor);
+}
+
+.feed-card-body {
+    padding: 12px 12px 10px;
+}
+
 .feed-content {
     font-size: 13px !important;
     line-height: 1.5;
     color: var(--reader-body-text);
-    /* The list item already insets content to the card header's left edge; adding padding
-       here would push the body text out of alignment with the title. */
     padding: 0;
+}
+
+.feed-footer {
+    padding-top: 10px;
+    padding-bottom: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
 }
 
 .feed-content p {

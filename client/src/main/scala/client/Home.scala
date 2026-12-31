@@ -12,7 +12,6 @@ import ru.trett.rss.models.{ChannelData, FeedItemData}
 import java.time.format.DateTimeFormatter
 import java.time.{LocalDateTime, ZoneOffset}
 import scala.language.implicitConversions
-import scala.scalajs.js
 import scala.util.{Failure, Success, Try}
 
 object Home:
@@ -163,59 +162,59 @@ object Home:
             _.slots.header := CardHeader(
                 _.titleText <-- itemSignal.map(_.title),
                 _.subtitleText <-- itemSignal.map(_.channelTitle),
-                _.slots.action <-- itemSignal.map(x =>
-                    Icon(_.name := (if (x.isRead) IconName.complete else IconName.pending))
+                _.slots.action := button(
+                    tpe := "button",
+                    cls := "feed-mark-read-btn",
+                    cls("is-read") <-- itemSignal.map(_.isRead),
+                    title <-- itemSignal.map(x => if x.isRead then "Read" else "Mark as read"),
+                    aria.label <-- itemSignal.map(x => if x.isRead then "Read" else "Mark as read"),
+                    Icon(
+                        cls := "feed-mark-read-icon",
+                        _.name <-- itemSignal.map(x =>
+                            if x.isRead then IconName.complete else IconName.pending
+                        )
+                    ),
+                    onClick
+                        .mapTo(List(item.link))
+                        .flatMapStream(updateFeedRequest) --> itemClickObserver
                 )
             ),
-            UList(
-                _.separators := ListSeparator.None,
-                _.events.onItemClick
-                    .map(_.detail.item.dataset.get("feedLink"))
-                    .map(link => List(link.get))
-                    .flatMapStream(updateFeedRequest) --> itemClickObserver,
-                child <-- itemSignal.map(x =>
-                    CustomListItem(
-                        backgroundColor <-- itemSignal.map(x =>
-                            if (x.highlighted) "var(--reader-highlight)" else ""
-                        ),
-                        div(
-                            cls("feed-content"),
-                            width.percent := 100,
-                            flexWrap.wrap,
+            div(
+                cls := "feed-card-body",
+                dataAttr("feed-link") := item.link,
+                dataAttr("seen") <-- itemSignal.map(_.isRead.toString),
+                div(
+                    cls := "feed-content",
+                    child <-- itemSignal
+                        .map(x => (x.description, x.imageUrl))
+                        .distinct
+                        .map { case (description, imageUrl) =>
                             div(
                                 cls := "feed-body",
-                                x.imageUrl.fold(emptyNode)(url =>
+                                imageUrl.fold(emptyNode)(url =>
                                     img(cls := "feed-image", src := url, alt := "")
                                 ),
                                 div(
                                     cls := "feed-text",
-                                    unsafeParseToHtmlFragment(x.description, x.imageUrl)
-                                )
-                            ),
-                            div(flexBasis.percent := 100),
-                            div(
-                                paddingTop.px := 10,
-                                paddingBottom.px := 10,
-                                display.flex,
-                                alignItems.center,
-                                justifyContent.spaceBetween,
-                                Link(
-                                    "Open feed ",
-                                    _.href <-- itemSignal.map(_.link),
-                                    _.target := LinkTarget._blank,
-                                    _.design := LinkDesign.Emphasized,
-                                    _.endIcon := IconName.inspect
-                                ),
-                                Text(
-                                    x.pubDate
-                                        .atZoneSameInstant(ZoneOffset.UTC)
-                                        .toLocalDateTime
-                                        .convert
+                                    unsafeParseToHtmlFragment(description, imageUrl)
                                 )
                             )
+                        },
+                    div(
+                        cls := "feed-footer",
+                        Link(
+                            "Open feed ",
+                            _.href <-- itemSignal.map(_.link),
+                            _.target := LinkTarget._blank,
+                            _.design := LinkDesign.Emphasized,
+                            _.endIcon := IconName.inspect
                         ),
-                        dataAttr("feed-link") := x.link,
-                        dataAttr("seen") := x.isRead.toString
+                        Text(
+                            item.pubDate
+                                .atZoneSameInstant(ZoneOffset.UTC)
+                                .toLocalDateTime
+                                .convert
+                        )
                     )
                 )
             )
