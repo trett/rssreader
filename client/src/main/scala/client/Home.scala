@@ -159,10 +159,20 @@ object Home:
                 else
                     ""
             ),
-            _.slots.header := CardHeader(
-                _.titleText <-- itemSignal.map(_.title),
-                _.subtitleText <-- itemSignal.map(_.channelTitle),
-                _.slots.action := button(
+            _.slots.header := div(
+                cls := "feed-card-header",
+                div(
+                    cls := "feed-card-header-text",
+                    a(
+                        cls := "feed-card-title",
+                        href <-- itemSignal.map(_.link),
+                        target := "_blank",
+                        rel := "noopener noreferrer",
+                        child.text <-- itemSignal.map(_.title)
+                    ),
+                    div(cls := "feed-card-subtitle", child.text <-- itemSignal.map(_.channelTitle))
+                ),
+                button(
                     tpe := "button",
                     cls := "feed-mark-read-btn",
                     cls("is-read") <-- itemSignal.map(_.isRead),
@@ -202,14 +212,8 @@ object Home:
                         },
                     div(
                         cls := "feed-footer",
-                        Link(
-                            "Open feed ",
-                            _.href <-- itemSignal.map(_.link),
-                            _.target := LinkTarget._blank,
-                            _.design := LinkDesign.Emphasized,
-                            _.endIcon := IconName.inspect
-                        ),
                         Text(
+                            cls := "feed-date",
                             item.pubDate
                                 .atZoneSameInstant(ZoneOffset.UTC)
                                 .toLocalDateTime
