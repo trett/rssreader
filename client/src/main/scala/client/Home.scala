@@ -19,6 +19,8 @@ object Home:
     val refreshFeedsBus: EventBus[Int] = new EventBus
     val markAllAsReadBus: EventBus[Unit] = new EventBus
     val refreshUnreadCountBus: EventBus[Unit] = new EventBus
+    private val loadMoreBus: EventBus[Unit] = new EventBus
+    private val loadingMoreVar: Var[Boolean] = Var(false)
     private val pageLimit = 20
     private val dateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
 
@@ -31,14 +33,17 @@ object Home:
         def apply(date: LocalDateTime): String = dateTimeFormatter.format(date)
     }
 
-    private val itemClickObserver = Observer[Try[List[String]]] {
-        case Success(ids) =>
-            feedVar.update { feeds =>
-                feeds.map { feed =>
-                    if (ids.contains(feed.link)) feed.copy(isRead = true) else feed
-                }
+    private def markLinksReadLocally(ids: List[String]): Unit =
+        val idSet = ids.toSet
+        feedVar.update { feeds =>
+            feeds.map { feed =>
+                if idSet.contains(feed.link) then feed.copy(isRead = true) else feed
             }
-            EventBus.emit(refreshUnreadCountBus -> ())
+        }
+        EventBus.emit(refreshUnreadCountBus -> ())
+
+    private val itemClickObserver = Observer[Try[List[String]]] {
+        case Success(ids) => markLinksReadLocally(ids)
         case Failure(err) => handleError(err)
     }
 
@@ -47,17 +52,28 @@ object Home:
     private def bindFeeds(
         stream: EventStream[Try[FeedItemList]],
         generation: Long,
-        page: Int,
+        append: Boolean,
         owner: Owner
     ): Unit =
         val data = stream.collectSuccess.filter(_ => generation == activeFilterGeneration.now())
         val errors = stream.collectFailure.filter(_ => generation == activeFilterGeneration.now())
         data.addObserver(Observer[FeedItemList] { items =>
-            if page == 1 then feedVar.set(items)
-            else feedVar.update(xs => (xs ++: items).distinctBy(_.link))
+            if append then feedVar.update(xs => (xs ++: items).distinctBy(_.link))
+            else feedVar.set(items)
             hasMoreVar.set(items.size == pageLimit)
+            loadingMoreVar.set(false)
         })(owner)
-        errors.addObserver(errorObserver)(owner)
+        errors.addObserver(Observer[Throwable] { err =>
+            loadingMoreVar.set(false)
+            handleError(err)
+        })(owner)
+
+    private def loadNextPage(generation: Long, owner: Owner): Unit =
+        if generation == activeFilterGeneration.now() then
+            val nextPage =
+                if hideRead then 1
+                else (feedVar.now().size + pageLimit - 1) / pageLimit + 1
+            bindFeeds(getChannelsAndFeedsRequest(nextPage), generation, append = true, owner)
 
     private def bindUnreadCount(
         stream: EventStream[Try[Int]],
@@ -78,6 +94,7 @@ object Home:
                         activeFilterGeneration.update(_ + 1)
                         feedVar.set(Nil)
                         hasMoreVar.set(true)
+                        loadingMoreVar.set(false)
                         EventBus.emit(refreshFeedsBus -> 1, refreshUnreadCountBus -> ())
                     }
                 ),
@@ -86,9 +103,30 @@ object Home:
                         bindFeeds(
                             getChannelsAndFeedsRequest(page),
                             activeFilterGeneration.now(),
-                            page,
+                            append = page > 1,
                             ctx.owner
                         )
+                    }
+                ),
+                onMountBind(ctx =>
+                    loadMoreBus --> { _ =>
+                        if !loadingMoreVar.now() then
+                            loadingMoreVar.set(true)
+                            val generation = activeFilterGeneration.now()
+                            val unreadLinks = feedVar.now().filterNot(_.isRead).map(_.link)
+                            if unreadLinks.isEmpty then loadNextPage(generation, ctx.owner)
+                            else
+                                updateFeedRequest(unreadLinks).addObserver(
+                                    Observer[Try[List[String]]] {
+                                        case Success(ids) =>
+                                            if generation == activeFilterGeneration.now() then
+                                                markLinksReadLocally(ids)
+                                                loadNextPage(generation, ctx.owner)
+                                        case Failure(err) =>
+                                            loadingMoreVar.set(false)
+                                            handleError(err)
+                                    }
+                                )(ctx.owner)
                     }
                 ),
                 div(
@@ -124,9 +162,8 @@ object Home:
                     _.design := ButtonDesign.Transparent,
                     _.icon := IconName.download,
                     "More News",
-                    onClick.mapTo(
-                        (feedVar.now().size + pageLimit - 1) / pageLimit + 1
-                    ) --> Home.refreshFeedsBus,
+                    _.disabled <-- loadingMoreVar.signal,
+                    onClick.mapTo(()) --> loadMoreBus,
                     hidden <-- feedSignal.combineWith(hasMoreSignal).map { case (feeds, hasMore) =>
                         feeds.isEmpty || !hasMore
                     }
@@ -140,7 +177,7 @@ object Home:
         val unreadCountResponse = getUnreadCountRequest()
         UList(
             onMountCallback { ctx =>
-                bindFeeds(stream, gen, 1, ctx.owner)
+                bindFeeds(stream, gen, append = false, ctx.owner)
                 bindUnreadCount(unreadCountResponse, gen, ctx.owner)
             },
             _.noDataText := "Nothing to read",
@@ -224,6 +261,8 @@ object Home:
             )
         )
     )
+
+    private def hideRead: Boolean = settingsSignal.now().exists(_.hideRead)
 
     private def filterNews: Boolean = settingsSignal.now().exists(_.filterNews)
 
