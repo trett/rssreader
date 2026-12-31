@@ -667,4 +667,105 @@ class MultiUserIntegrationSpec
         u2HighlightedChannel shouldBe defined
         u2HighlightedChannel.get._2 shouldBe false
     }
+
+    test("Mark all as read supports all feeds, channel scope, and important filter") {
+        val now = OffsetDateTime.now()
+        val channelA = Channel(
+            0,
+            "Channel A",
+            "https://example.com/mark-all/a",
+            List(
+                Feed(
+                    "https://example.com/mark-all/a/1",
+                    user1.id,
+                    0,
+                    "A Important",
+                    "Desc",
+                    Some(now),
+                    isRead = false,
+                    important = true
+                ),
+                Feed(
+                    "https://example.com/mark-all/a/2",
+                    user1.id,
+                    0,
+                    "A Regular",
+                    "Desc",
+                    Some(now),
+                    isRead = false,
+                    important = false
+                )
+            )
+        )
+        val channelB = Channel(
+            0,
+            "Channel B",
+            "https://example.com/mark-all/b",
+            List(
+                Feed(
+                    "https://example.com/mark-all/b/1",
+                    user1.id,
+                    0,
+                    "B Regular",
+                    "Desc",
+                    Some(now),
+                    isRead = false,
+                    important = false
+                )
+            )
+        )
+        val user2Channel = Channel(
+            0,
+            "User 2 Channel",
+            "https://example.com/mark-all/u2",
+            List(
+                Feed(
+                    "https://example.com/mark-all/u2/1",
+                    user2.id,
+                    0,
+                    "U2 Item",
+                    "Desc",
+                    Some(now),
+                    isRead = false,
+                    important = true
+                )
+            )
+        )
+
+        val result = for {
+            _ <- setupUsers(user1, user2)
+            cidA <- channelRepository.get.insertChannel(channelA, user1)
+            cidB <- channelRepository.get.insertChannel(channelB, user1)
+            _ <- channelRepository.get.insertChannel(user2Channel, user2)
+
+            markedImportant <- feedRepository.get.markAllAsRead(user1, importantOnly = true)
+            unreadAfterImportant <- feedRepository.get.getTotalUnreadCount(user1)
+
+            markedChannelB <- feedRepository.get.markAllAsRead(user1, channelId = Some(cidB))
+            unreadAfterChannelB <- feedRepository.get.getTotalUnreadCount(user1)
+
+            markedRemaining <- feedRepository.get.markAllAsRead(user1)
+            unreadUser1 <- feedRepository.get.getTotalUnreadCount(user1)
+            unreadUser2 <- feedRepository.get.getTotalUnreadCount(user2)
+            _ = cidA
+        } yield (
+            markedImportant,
+            unreadAfterImportant,
+            markedChannelB,
+            unreadAfterChannelB,
+            markedRemaining,
+            unreadUser1,
+            unreadUser2
+        )
+
+        val (mImp, uAfterImp, mChB, uAfterChB, mRem, u1End, u2End) = result.unsafeRunSync()
+
+        mImp shouldBe 1
+        uAfterImp shouldBe 2
+        mChB shouldBe 1
+        uAfterChB shouldBe 1
+        mRem shouldBe 1
+        u1End shouldBe 0
+        u2End shouldBe 1
+    }
 }

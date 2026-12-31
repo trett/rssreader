@@ -21,7 +21,6 @@ final class Model:
     val feedVar: Var[FeedItemList] = Var(List())
     val channelVar: Var[ChannelList] = Var(List())
     val settingsVar: Var[Option[UserSettings]] = Var(Option.empty)
-    val unreadCountVar: Var[Int] = Var(0)
     val hasMoreVar: Var[Boolean] = Var(true)
     val feedFilterVar: Var[FeedFilter] = Var(FeedFilter.AllFeeds)
     val sidebarQueryVar: Var[String] = Var("")
@@ -29,7 +28,6 @@ final class Model:
     val feedSignal: StrictSignal[FeedItemList] = feedVar.signal
     val channelSignal: StrictSignal[ChannelList] = channelVar.signal
     val settingsSignal: StrictSignal[Option[UserSettings]] = settingsVar.signal
-    val unreadCountSignal: StrictSignal[Int] = unreadCountVar.signal
     val hasMoreSignal: StrictSignal[Boolean] = hasMoreVar.signal
     val feedFilterSignal: StrictSignal[FeedFilter] = feedFilterVar.signal
     val sidebarQuerySignal: StrictSignal[String] = sidebarQueryVar.signal

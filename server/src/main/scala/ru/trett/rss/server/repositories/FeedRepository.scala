@@ -22,6 +22,28 @@ class FeedRepository(xa: Transactor[IO]):
             .updateMany(links.map(link => (link, user.id)))
             .transact(xa)
 
+    def markAllAsRead(
+        user: User,
+        importantOnly: Boolean = false,
+        channelId: Option[Long] = None
+    ): IO[Int] =
+        val channelFilter = channelId.fold(fr"")(id => fr"AND f.channel_id = $id")
+        if !importantOnly then (fr"""
+              UPDATE feeds f
+              SET read = true
+              WHERE f.user_id = ${user.id} AND f.read = false
+            """ ++ channelFilter).update.run.transact(xa)
+        else (fr"""
+              UPDATE feeds f
+              SET read = true
+              FROM user_channels uc
+              WHERE f.channel_id = uc.channel_id
+                AND uc.user_id = ${user.id}
+                AND f.user_id = ${user.id}
+                AND f.read = false
+                AND (f.important = true OR uc.highlighted = true)
+            """ ++ bannedCategoriesFilter(user) ++ channelFilter).update.run.transact(xa)
+
     private def bannedCategoriesFilter(user: User): Fragment =
         if user.settings.bannedCategories.nonEmpty then
             fr"AND (uc.highlighted = true OR NOT (f.categories && ${user.settings.bannedCategories}::text[]))"

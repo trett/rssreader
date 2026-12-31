@@ -13,6 +13,9 @@ object FeedController:
     private object FilterQueryParamMatcher
         extends OptionalQueryParamDecoderMatcher[String]("filter")
 
+    private object ChannelQueryParamMatcher
+        extends OptionalQueryParamDecoderMatcher[Long]("channel")
+
     def routes(feedService: FeedService): AuthedRoutes[User, IO] =
         AuthedRoutes.of {
             case req @ POST -> Root / "api" / "feeds" / "read" as user =>
@@ -20,6 +23,18 @@ object FeedController:
                     markRequest <- req.req.as[List[String]]
                     result <- feedService.markAsRead(markRequest, user)
                     response <- Ok(s"Feed marked as read: $result")
+                } yield response
+
+            case POST -> Root / "api" / "feeds" / "read" / "all" :? FilterQueryParamMatcher(
+                    filter
+                ) +& ChannelQueryParamMatcher(channelId) as user =>
+                for {
+                    result <- feedService.markAllAsRead(
+                        user,
+                        filter.contains("important"),
+                        channelId
+                    )
+                    response <- Ok(s"Feeds marked as read: $result")
                 } yield response
 
             case GET -> Root / "api" / "feeds" / "channel" / LongVar(

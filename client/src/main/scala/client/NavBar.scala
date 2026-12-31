@@ -10,11 +10,14 @@ import be.doeraene.webcomponents.ui5.configkeys.ButtonDesign
 import be.doeraene.webcomponents.ui5.configkeys.IconName
 import be.doeraene.webcomponents.ui5.configkeys.ListSeparator
 import be.doeraene.webcomponents.ui5.configkeys.PopoverPlacementType
-import client.NetworkUtils.{responseDecoder}
+import client.NetworkUtils.{handleError, responseDecoder}
+import client.NotifyComponent.infoMessage
 import com.raquo.airstream.eventbus.EventBus
 import com.raquo.laminar.api.L.*
 import com.raquo.laminar.api.features.unitArrows
 import org.scalajs.dom.HTMLElement
+
+import scala.util.{Failure, Success, Try}
 
 object NavBar {
 
@@ -27,10 +30,6 @@ object NavBar {
         cls := "sticky-navbar",
         ShellBar(
             _.primaryTitle := "RSS Reader",
-            _.notificationsCount <-- unreadCountSignal.map(count =>
-                if count > 0 then count.toString else ""
-            ),
-            _.showNotifications <-- unreadCountSignal.map(_ > 0),
             _.slots.profile := Avatar(_.icon := IconName.customer, idAttr := profileId),
             _.slots.logo := Icon(_.name := IconName.feed),
             _.slots.startButton := Button(
@@ -48,9 +47,6 @@ object NavBar {
                 sidebarOpenVar.set(false)
                 if settingsSignal.now().isDefined then Router.toMainPage()
                 else Router.currentPageVar.set(Some(LoginRoute))
-            },
-            _.events.onNotificationsClick.mapTo(()) --> {
-                EventBus.emit(Home.markAllAsReadBus -> ())
             }
         ),
         Popover(
@@ -75,11 +71,26 @@ object NavBar {
                         onClick
                             .mapTo(())
                             .flatMap(_ => refreshFeedsRequest()) --> { _ =>
-                            EventBus.emit(
-                                Home.refreshFeedsBus -> 1,
-                                Home.refreshUnreadCountBus -> (),
-                                popoverBus -> None
-                            )
+                            EventBus.emit(Home.refreshFeedsBus -> 1, popoverBus -> None)
+                        }
+                    ),
+                    _.item(
+                        _.icon := IconName.complete,
+                        "Mark all as read",
+                        onClick
+                            .mapTo(())
+                            .flatMap(_ => markAllAsReadRequest()) --> {
+                            case Success(_) =>
+                                popoverBus.emit(None)
+                                if settingsSignal.now().exists(_.hideRead) then
+                                    feedVar.set(Nil)
+                                    hasMoreVar.set(false)
+                                    Home.refreshFeedsBus.emit(1)
+                                else feedVar.update(_.map(_.copy(isRead = true)))
+                                infoMessage("All feeds marked as read")
+                            case Failure(err) =>
+                                popoverBus.emit(None)
+                                handleError(err)
                         }
                     ),
                     _.item(
@@ -100,4 +111,19 @@ object NavBar {
             .withDecoder(responseDecoder[Unit])
             .post("/api/channels/refresh")
             .mapTo(())
+
+    private def markAllAsReadRequest(): EventStream[Try[Option[String]]] =
+        val importantOnly =
+            feedFilterSignal.now() == FeedFilter.Important ||
+                settingsSignal.now().exists(_.filterNews)
+        val params = List(
+            Option.when(importantOnly)("filter=important"),
+            feedFilterSignal.now() match
+                case FeedFilter.Channel(id, _) => Some(s"channel=$id")
+                case _                         => None
+        ).flatten
+        val query = if params.nonEmpty then params.mkString("?", "&", "") else ""
+        FetchStream
+            .withDecoder(responseDecoder[String])
+            .post(s"/api/feeds/read/all$query")
 }
