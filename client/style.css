@@ -1,7 +1,9 @@
 :root {
-    --reader-bg: #eceef0;
+    --reader-bg: #f8f9fb;
     --reader-surface: #ffffff;
     --reader-border: #e2e5e9;
+    --reader-card-border: rgba(0, 0, 0, 0.22);
+    --reader-topbar-border: #dcdddf;
     --reader-accent: #0d6ed6;
     --reader-accent-light: #2b8bef;
     --reader-accent-dark: #0a55a8;
@@ -43,16 +45,16 @@ body {
     position: sticky;
     top: 0;
     z-index: 1000;
-    --sapShellColor: var(--reader-shell-gradient);
-    --sapShell_Background: var(--reader-shell-gradient);
-    --sapShell_TextColor: #ffffff;
-    --sapShell_SubBrand_TextColor: #ffffff;
-    --sapShell_GroupTitleTextColor: #ffffff;
-    --sapShell_InteractiveTextColor: #ffffff;
-    --sapShell_Hover_Background: rgba(255, 255, 255, 0.16);
-    --sapShell_Active_Background: rgba(255, 255, 255, 0.24);
-    --sapShell_BorderBottom: none;
-    --sapShell_Navigation_Selected_TextColor: #ffffff;
+    --sapShellColor: var(--reader-surface);
+    --sapShell_Background: var(--reader-surface);
+    --sapPageHeader_BorderColor: var(--reader-topbar-border);
+    --sapShell_TextColor: var(--reader-text);
+    --sapShell_SubBrand_TextColor: var(--reader-text);
+    --sapShell_GroupTitleTextColor: var(--reader-text);
+    --sapShell_InteractiveTextColor: var(--reader-text);
+    --sapShell_Hover_Background: rgba(15, 23, 42, 0.06);
+    --sapShell_Active_Background: rgba(15, 23, 42, 0.12);
+    --sapShell_Navigation_Selected_TextColor: var(--reader-text);
     --_ui5_shellbar_button_focused_border: 0px transparent none;
 }
 
@@ -61,11 +63,10 @@ body {
     padding-inline-start: 4px;
 }
 
-/* The slotted logo icon renders in the default dark colour, invisible on the blue bar. */
 .sticky-navbar ui5-icon[slot="logo"] {
-    color: #ffffff;
-    --sapContent_IconColor: #ffffff;
-    --sapContent_NonInteractiveIconColor: #ffffff;
+    color: var(--reader-text);
+    --sapContent_IconColor: var(--reader-text);
+    --sapContent_NonInteractiveIconColor: var(--reader-text);
 }
 
 /* The profile menu is a plain action list; its focus ring reads as a stray blue box. */
@@ -172,7 +173,7 @@ body {
     min-width: 0;
     max-width: 1020px;
     margin: 0 auto;
-    padding: 14px 16px 48px;
+    padding: 20px 16px 48px;
     --sapFontSize: 13px;
     --sapFontHeader5Size: 0.9rem;
     --sapFontLargeSize: 13px;
@@ -181,8 +182,8 @@ body {
 .cards,
 .main-content {
     /* UI5 2.x names these without a version prefix; the old --_ui5-v2-1-0_* spellings are inert. */
-    --_ui5_card_border-radius: 4px;
-    --sapTile_BorderCornerRadius: 4px;
+    --_ui5_card_border-radius: 12px;
+    --sapTile_BorderCornerRadius: 12px;
     --_ui5_card_header_focus_border: 0px;
     --_ui5_card_header_padding: 10px 12px;
     --sapContent_FocusWidth: 0px;
@@ -190,8 +191,10 @@ body {
 }
 
 .main-content ui5-card {
-    margin-bottom: 4px;
-    --sapTile_BorderColor: var(--reader-border);
+    margin-bottom: 16px;
+    --_ui5_card_border: 1px solid var(--reader-card-border);
+    --_ui5_card_box_shadow: none;
+    --sapTile_BorderColor: var(--reader-card-border);
     --sapGroup_ContentBorderColor: var(--reader-border);
 }
 
