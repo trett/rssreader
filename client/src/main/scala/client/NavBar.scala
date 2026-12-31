@@ -27,10 +27,6 @@ object NavBar {
         cls := "sticky-navbar",
         ShellBar(
             _.primaryTitle := "RSS Reader",
-            _.notificationsCount <-- unreadCountSignal.map(count =>
-                if count > 0 then count.toString else ""
-            ),
-            _.showNotifications <-- unreadCountSignal.map(_ > 0),
             _.slots.profile := Avatar(_.icon := IconName.customer, idAttr := profileId),
             _.slots.logo := Icon(_.name := IconName.feed),
             _.slots.startButton := Button(
@@ -48,9 +44,6 @@ object NavBar {
                 sidebarOpenVar.set(false)
                 if settingsSignal.now().isDefined then Router.toMainPage()
                 else Router.currentPageVar.set(Some(LoginRoute))
-            },
-            _.events.onNotificationsClick.mapTo(()) --> {
-                EventBus.emit(Home.markAllAsReadBus -> ())
             }
         ),
         Popover(
@@ -75,11 +68,7 @@ object NavBar {
                         onClick
                             .mapTo(())
                             .flatMap(_ => refreshFeedsRequest()) --> { _ =>
-                            EventBus.emit(
-                                Home.refreshFeedsBus -> 1,
-                                Home.refreshUnreadCountBus -> (),
-                                popoverBus -> None
-                            )
+                            EventBus.emit(Home.refreshFeedsBus -> 1, popoverBus -> None)
                         }
                     ),
                     _.item(

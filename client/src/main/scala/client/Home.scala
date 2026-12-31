@@ -17,8 +17,6 @@ import scala.util.{Failure, Success, Try}
 object Home:
 
     val refreshFeedsBus: EventBus[Int] = new EventBus
-    val markAllAsReadBus: EventBus[Unit] = new EventBus
-    val refreshUnreadCountBus: EventBus[Unit] = new EventBus
     private val loadMoreBus: EventBus[Unit] = new EventBus
     private val loadingMoreVar: Var[Boolean] = Var(false)
     private val pageLimit = 20
@@ -40,7 +38,6 @@ object Home:
                 if idSet.contains(feed.link) then feed.copy(isRead = true) else feed
             }
         }
-        EventBus.emit(refreshUnreadCountBus -> ())
 
     private val itemClickObserver = Observer[Try[List[String]]] {
         case Success(ids) => markLinksReadLocally(ids)
@@ -75,16 +72,6 @@ object Home:
                 else (feedVar.now().size + pageLimit - 1) / pageLimit + 1
             bindFeeds(getChannelsAndFeedsRequest(nextPage), generation, append = true, owner)
 
-    private def bindUnreadCount(
-        stream: EventStream[Try[Int]],
-        generation: Long,
-        owner: Owner
-    ): Unit =
-        val data = stream.collectSuccess.filter(_ => generation == activeFilterGeneration.now())
-        val errors = stream.collectFailure.filter(_ => generation == activeFilterGeneration.now())
-        data.addObserver(unreadCountVar.writer)(owner)
-        errors.addObserver(errorObserver)(owner)
-
     def render: Element =
         div(
             cls := "main-content",
@@ -95,7 +82,7 @@ object Home:
                         feedVar.set(Nil)
                         hasMoreVar.set(true)
                         loadingMoreVar.set(false)
-                        EventBus.emit(refreshFeedsBus -> 1, refreshUnreadCountBus -> ())
+                        EventBus.emit(refreshFeedsBus -> 1)
                     }
                 ),
                 onMountBind(ctx =>
@@ -128,28 +115,6 @@ object Home:
                                     }
                                 )(ctx.owner)
                     }
-                ),
-                div(
-                    onMountBind(ctx =>
-                        markAllAsReadBus --> { _ =>
-                            val link = feedVar.now().map(_.link)
-                            if (link.nonEmpty) {
-                                val response = updateFeedRequest(link)
-                                response.addObserver(itemClickObserver)(ctx.owner)
-                            }
-                        }
-                    )
-                ),
-                div(
-                    onMountBind(ctx =>
-                        refreshUnreadCountBus --> { _ =>
-                            bindUnreadCount(
-                                getUnreadCountRequest(),
-                                activeFilterGeneration.now(),
-                                ctx.owner
-                            )
-                        }
-                    )
                 )
             ),
             feeds(),
@@ -174,11 +139,9 @@ object Home:
     private def feeds(): Element =
         val gen = activeFilterGeneration.now()
         val stream = getChannelsAndFeedsRequest(1)
-        val unreadCountResponse = getUnreadCountRequest()
         UList(
             onMountCallback { ctx =>
                 bindFeeds(stream, gen, append = false, ctx.owner)
-                bindUnreadCount(unreadCountResponse, gen, ctx.owner)
             },
             _.noDataText := "Nothing to read",
             children <-- feedSignal.split(_.link)(renderItem)
@@ -296,13 +259,3 @@ object Home:
                     _.headers(JSON_ACCEPT, JSON_CONTENT_TYPE)
                 )
                 .mapSuccess(_ => seen.map(_.link))
-
-    private def getUnreadCountRequest(): EventStream[Try[Int]] =
-        val filterParam = if importantOnly then "?filter=important" else ""
-        val url = feedFilterSignal.now() match
-            case FeedFilter.Channel(id, _) => s"/api/feeds/channel/$id/unread$filterParam"
-            case _                         => s"/api/feeds/unread/total$filterParam"
-        FetchStream
-            .withDecoder(responseDecoder[Int])
-            .get(url)
-            .mapSuccess(_.get)
